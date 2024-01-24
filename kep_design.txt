@@ -1,0 +1,422 @@
+# Knowledge Exchange Protocol(KEP)-Draft  
+## A Time-Bounded P2P Routing Protocol for Decentralized Discussion Networks
+
+---
+
+## Abstract
+
+This document specifies a peer-to-peer routing protocol designed for decentralized discussion networks.  
+The protocol prioritizes **incremental, near-real-time message propagation**, strict **time-bounded validity**, and **neighbor-based flow control**, while explicitly excluding global consensus, permanent storage, and full-network visibility.
+
+The system models discussion as **content routing over a dynamic mesh topology**, where trust is expressed solely through willingness to relay traffic.  
+Historical content distribution is out-of-scope and handled via out-of-band mechanisms.
+
+---
+
+## 1. Design Goals
+
+The protocol is designed with the following goals:
+
+- No global network pool or global state
+- No blockchain, tokens, or economic incentives
+- No requirement for global consensus
+- Resistance to spam and flooding via topology and rate limits
+- Natural formation of small, autonomous sub-networks
+- Incremental propagation of current discussion only
+- Explicit acceptance of partial visibility and network partition
+
+Non-goals:
+
+- Full historical synchronization
+- Global search or indexing
+- Strong anonymity guarantees
+- Sybil resistance beyond local containment
+
+---
+
+## 2. Terminology
+
+- **Node**: A forum instance identified by a public key. MUST with a server and domain.
+- **Neighbor**: A node with which a mutual adjacency has been established.
+- **Route / Next-hop**: A neighbor to which messages may be forwarded.
+- **Message**: An immutable content object (post, reply, update). 
+- **Incremental Update**: A message within the active time window.
+- **Archive Data**: Historical messages outside the active window.
+- **TTL**: Hop-based message lifetime.
+- **Time Window**: Absolute timestamp validity window.
+- **User**: All user MUST have a(at least) online Node.
+
+---
+
+## 3. Network Model
+
+### 3.1 Topology
+
+The network is a dynamic peer-to-peer mesh:
+
+- Nodes maintain a **local neighbor set**
+- Adjacency requires **explicit mutual consent**
+- Nodes may have multiple next-hop routes
+- There is no global membership list
+
+Network partitions and forks are considered normal and acceptable.
+
+---
+
+### 3.2 Joining the Network
+
+A node is considered "joined" when:
+
+- It establishes at least one adjacency with an existing node
+- Its server recognized and accepted by that neighbor
+
+There is no centralized admission authority.
+
+---
+
+## 4. Identity Model
+
+- Each node is identified by a long-term public key.
+- All messages MUST be signed by the originating node.
+- Public keys serve as stable identities across topology changes.
+- Key revocation and rotation are local policy decisions.
+
+The protocol does not define real-world identity binding.
+
+---
+
+## 5. Message Model
+
+### 5.1 Message Structure (Minimum Fields)
+
+Each message MUST contain:
+
+- Message ID (cryptographic hash)
+- Origin public key
+- Creation timestamp
+- TTL (hop count)
+- Optional trace metadata (previous hop)
+- Nodes SHOULD store messages they have passed through and Out-of-band Index.(Non-Protocol responsibility)
+
+
+Messages are immutable once created.
+
+---
+
+### 5.2 Timestamp Validity
+
+Nodes MUST enforce a strict validity window:
+
+- Only messages with timestamps within **±15 minutes** of local time are eligible for propagation.
+- Messages outside this window MUST be dropped silently.
+
+This constraint applies regardless of TTL.
+
+---
+
+### 5.3 Incremental-Only Propagation
+
+- Only incremental updates are propagated via the routing network.
+- Historical or archival data MUST NOT be propagated.
+- Archive retrieval is performed via out-of-band read-only channels (e.g., HTTP, BT, offline backups).
+
+---
+
+## 6. Message Propagation
+
+### 6.1 Forwarding Rules
+
+Upon receiving a valid message, a node:
+
+1. Checks TTL > 0
+2. Checks timestamp window
+3. Verifies signature
+4. Performs de-duplication
+5. Decrements TTL
+6. Forwards to a selected subset of neighbors
+
+---
+
+### 6.2 Multi-Route Forwarding
+
+- Nodes MAY forward a message to multiple next-hops.
+- Fan-out limits are a local policy decision.
+- There is no requirement to forward to all neighbors.
+
+---
+
+### 6.3 De-duplication
+
+Nodes MUST maintain a rolling de-duplication cache:
+
+- Message IDs seen within a configurable window
+- Duplicate messages MUST be dropped
+- ALL encrypted messages MUST be dropped
+
+This cache MUST outlive the maximum TTL propagation time.
+
+---
+
+## 7. Loop and Storm Prevention
+
+The protocol relies on layered defenses:
+
+- TTL exhaustion
+- Time window expiration
+- Message ID de-duplication
+- Local fan-out limits
+
+No global loop detection is required.
+
+---
+
+## 8. Rate Limiting and Flow Control
+
+### 8.1 Neighbor-Based Rate Limiting
+
+- Rate limits are enforced **per neighbor**
+- There is no protocol-wide rate consensus
+
+If a neighbor exceeds acceptable rates:
+
+- The receiving node MAY throttle
+- The receiving node MAY temporarily disconnect
+
+---
+
+### 8.2 Self-Stabilizing Behavior
+
+To avoid being disconnected by peers:
+
+- Nodes SHOULD proactively limit outgoing traffic per neighbor
+- Nodes SHOULD adapt to observed neighbor behavior
+
+This creates an emergent equilibrium without coordination.
+
+---
+
+## 9. Failure and Abuse Model
+
+### 9.1 Malicious Nodes
+
+Malicious behavior (flooding, replay, spam):
+
+- Is contained at immediate neighbors
+- Cannot amplify without neighbor cooperation
+- Results in edge isolation
+
+---
+
+### 9.2 Sybil Nodes
+
+Sybil clusters may exist but:
+
+- Cannot force honest nodes to relay excess traffic
+- Cannot gain global visibility
+- Remain confined to their local subgraph
+
+---
+
+## 10. Visibility and Consistency Model
+
+The protocol explicitly does NOT guarantee:
+
+- Global message visibility
+- Consistent ordering across nodes
+- Complete discussion history
+
+Each node observes a **topology-defined partial view** of the discussion.
+
+---
+
+## 11. Security Considerations
+
+- Strong time dependence limits replay attacks
+- Signed messages prevent impersonation
+- No central infrastructure reduces single points of failure
+- Legal and operational responsibility remains local to each node
+
+---
+
+## 12. Privacy Considerations
+
+- Message paths MAY be traceable at the routing layer
+- Anonymity is not a design goal
+- Nodes SHOULD assume neighbors can attribute traffic
+- Nodes MUST discard all encrypted messages; encryption is handled by the outer layer(like TLS).
+
+---
+
+## 13. Implementation Notes (Non-Normative)
+
+- Suitable for VPS-hosted nodes
+- Mobile nodes SHOULD operate in read-only mode
+- Bloom filters or summaries MAY be used during adjacency bootstrap
+- Historical archives SHOULD be versioned and immutable
+
+---
+
+## 14. Rationale Design
+
+- This protocol treats decentralized discussion as a **routing problem**, not a governance or consensus problem.  
+By enforcing time-bounded propagation, neighbor-level control, and incremental-only data flow, it achieves long-term stability at the cost of global completeness.
+- The protocol enables resilient, low-governance discussion networks that favor survivability, locality, and autonomy over scale and uniformity.
+
+---
+
+## 15. Transport layer
+
+- The transport layer is not strictly defined.
+- If it can over KEP payload, it can be used.
+- Recommended to use the TLS/HTTPS transport layer.
+
+
+---
+
+## 16. Packet Payload Format
+
+This section defines the normative on-wire payload format for protocol messages.
+
+All multi-byte integer fields MUST be encoded in network byte order (big-endian) unless otherwise specified.
+
+## 16.1 Payload Fields
+
+| Field Name        | Size (Bytes) | Description |
+|------------------|-------------|-------------|
+| version          | 1           | Protocol version identifier |
+| hashtype         | 1           | Hash algorithm identifier: 0 = BLAKE2, 1 = SHA-256, 2 = SHA3-256 |
+| domain_len       | 1           | Length of the `domain` field (0–255) |
+| timestamp        | 5           | UNIX time in seconds, encoded as a 40-bit unsigned integer |
+| length           | 2           | Length of the `txt` field in bytes (1–65535) |
+| mainkey          | 32          | User primary public key (ED25519) |
+| pkey             | 32          | User subordinate public key (ED25519) |
+| signkey          | 64          | ED25519 signature over `pkey` generated using `mainkey` |
+| typeId           | 1           | Message content type identifier |
+| point_to_len     | 1           | Length of the `point_to` field |
+| tag              | 2           | Primary content classification tag (0 reserved) |
+| compress_type    | 1           | Compression type identifier (0 = none) |
+| domain           | variable    | Domain name associated with `mainkey` |
+| point_to         | variable    | Reference to a previous message (see Section 16.2) |
+| txt              | variable    | Message body content |
+| t_hash           | 32          | Hash of all preceding fields in this table |
+| signature        | 64          | ED25519 signature over `t_hash` generated using `pkey` |
+| tag2             | 2           | Secondary classification tag (not signed) |
+| ttl              | 1           | Hop-based time-to-live counter |
+
+---
+
+## 16.2 Message Referencing Semantics
+
+The `point_to` field defines a reference to a previous message.
+
+- If `point_to_len` is zero, the message MUST be interpreted as a root post.
+- If `point_to_len` is non-zero, the message MUST be interpreted as a reply or modification.
+- Implementations MAY use additional local metadata to distinguish between replies and edits.
+
+Nodes MUST NOT alter any signed fields.  
+Nodes MAY modify the unsigned `tag2` field for local reclassification purposes.
+
+---
+
+# 17. User Identification
+
+## 17.1 Primary Identity
+
+Each user is uniquely identified by a long-term ED25519 public key (`mainkey`).
+
+- The `mainkey` MUST be treated as the canonical user identifier.
+- User-facing identifiers such as domain names or display names MUST NOT replace `mainkey` for protocol-level identity decisions.
+
+Nodes MUST perform all trust, filtering, and access control decisions based on `mainkey`.
+
+---
+
+## 17.2 Domain-Based Verification
+
+Each user MUST associate exactly one domain name with their `mainkey`.
+
+Nodes MUST resolve the domain using DNS TXT records and apply the following validation rules:
+
+- A TXT record containing a public key MUST be present.
+- The public key contained in DNS MUST exactly match the `mainkey` field.
+- Messages failing this verification MUST be silently dropped.
+
+Additional TXT records MAY be used for optional display metadata such as user-visible names.
+
+DNS resolution is considered an out-of-band, non-real-time operation and MUST NOT be required for message forwarding within the active time window.
+
+---
+
+## 17.3 Domain Changes
+
+A user MAY change their associated domain name.
+
+- Domain changes MUST NOT alter the user’s `mainkey`.
+- Nodes MUST continue to recognize the user solely by `mainkey`.
+
+---
+
+# 18. Key Management
+
+## 18.1 Key Hierarchy
+
+The protocol defines a two-tier key hierarchy:
+
+- **Primary Key (`mainkey`)**: Long-term, stable user identity key.
+- **Subordinate Keys (`pkey`)**: Operational keys derived from and authorized by `mainkey`.
+
+A `mainkey` MAY authorize multiple subordinate keys.  
+Each subordinate key MUST be individually signed by the corresponding `mainkey`.
+
+Nodes accept messages signed by a valid subordinate key if and only if the subordinate key is properly authorized by `mainkey`.
+
+---
+
+## 18.2 Key Usage Recommendations
+
+Users SHOULD store the `mainkey` offline or in encrypted form.  
+Routine message signing SHOULD be performed using subordinate keys.
+
+Different devices or clients SHOULD use distinct subordinate keys.
+
+---
+
+## 18.3 Subordinate Key Revocation
+
+Subordinate key revocation is performed via DNS and does not require network-wide broadcast.
+
+The domain associated with a `mainkey` MUST publish revocation records using DNS TXT entries containing the following fields:
+
+| Field | Size (Bytes) | Description |
+|------|-------------|-------------|
+| num  | 1           | Number of revoked subordinate keys (1–255) |
+| pkey | 32 × num    | ED25519 public keys to be revoked |
+| time | 5           | UNIX timestamp indicating revocation effective time |
+| d_hash | 32        | Hash of the revocation record fields |
+| signkey | 64       | ED25519 signature over `d_hash` generated using `mainkey` |
+
+Nodes MUST consider a subordinate key invalid if:
+
+- The key appears in a valid revocation record, and
+- The message timestamp is greater than the revocation effective time.
+
+DNS-based revocation records MUST be cryptographically verified.  
+Unsigned or improperly signed revocation records MUST be ignored.
+
+---
+
+## 18.4 Revocation Scope
+
+Nodes MUST apply revocation decisions at the `mainkey` scope.
+
+- Blacklisting a user MUST be performed by `mainkey`.
+- Implementations MUST NOT require per-subordinate-key blacklists.
+
+This requirement minimizes implementation complexity and prevents partial identity evasion.
+
+
+---
+
+### Author’s Note
+
+> Hope this can avoid the inevitable cycle that centralized forums can't escape.
